@@ -8,7 +8,8 @@ pip install pygame
 python main.py
 
 ## test options 
-| Key | Purpose |
+| Key | Test |
+|---|---|
 | `0` | test basic movement and move line follower to starting position |
 | `1` | PID tuning verification |
 | `2` | stm32\PCB verification from setup, starting, ending |
