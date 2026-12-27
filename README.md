@@ -17,4 +17,4 @@ python main.py
 ## Controls
 | Key | Action |
 |---|---|
-| `w`,`a`,`s`,'d' | up / left / down / right |
+| `w`,`a`,`s`,`d` | up / left / down / right |
