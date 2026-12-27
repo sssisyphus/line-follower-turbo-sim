@@ -64,6 +64,8 @@ class LineFollower:
         self.sensor_angles = [-36,-30,-24,-18,-12,-5,5,12,18,24,30,36]
         self.adc_vals = [0,0,0,0,0,0,0,0,0,0,0,0]
         self.auto_movement = [0,0]
+        self.test_2_start = False
+        self.test_2_finished = False
         # --- MCU VALUES 
         # 12 adc sensors 
         # (A0-A3) select lines 
@@ -102,6 +104,8 @@ class LineFollower:
         self.blue_led = GPIO_PIN_RESET # PC13 - MCU working led (blinks if error)
         self.yellow_led = GPIO_PIN_RESET # PB3 - STATE led (indicates state)
 
+    def line_follower_init(self):
+        pass
     def read_raw_sensor_values(self):
         for i in range(self.first_mux_pin, self.last_mux_pin):
             s0 = (i >> 0) & 1
@@ -155,16 +159,17 @@ class LineFollower:
         self.auto_movement[1] = pwma_val
     
     def stop_motors(self):
-        pass
+        self.auto_movement[0] = 0 
+        self.auto_movement[1] = 0 
 
     # --- SIM ONLY 
     def test_0(self, movement):
         self.angle += (movement[3] - movement[1]) * self.rot_speed
         direction = (movement[0] - movement[2]) * self.speed
-
         rad = math.radians(self.angle - 90)
         self.pos[0] += direction*math.cos(rad)
         self.pos[1] += direction*math.sin(rad)
+        self.PID_loop()
 
     def test_1(self):
         self.angle += (self.auto_movement[1] - self.auto_movement[0]) * self.auto_rot_speed
@@ -172,13 +177,37 @@ class LineFollower:
         rad = math.radians(self.angle - 90)
         self.pos[0] += direction*math.cos(rad)
         self.pos[1] += direction*math.sin(rad)
+        self.PID_loop()
 
     def test_2(self):
-        self.angle += (self.auto_movement[1] - self.auto_movement[0]) * self.auto_rot_speed
-        direction = self.test_2_speed
-        rad = math.radians(self.angle - 90)
-        self.pos[0] += direction*math.cos(rad)
-        self.pos[1] += direction*math.sin(rad)
+
+        # -------- MCU SETUP 
+        self.line_follower_init()
+        # replace with simple while loop in MCU 
+        if self.button_1 == GPIO_PIN_RESET and self.test_2_start == False:
+            if self.yellow_led == GPIO_PIN_RESET: self.yellow_led = GPIO_PIN_SET
+            else: self.yellow_led = GPIO_PIN_RESET
+            return
+        self.yellow_led = GPIO_PIN_SET
+
+        # -------- MCU RUN loop 
+        if self.test_2_start:
+            # ------- for SIM only 
+            self.angle += (self.auto_movement[1] - self.auto_movement[0]) * self.auto_rot_speed
+            direction = self.test_2_speed
+            rad = math.radians(self.angle - 90)
+            self.pos[0] += direction*math.cos(rad)
+            self.pos[1] += direction*math.sin(rad)
+            # ---------------------
+            
+            # ------- on MCU 
+            self.PID_loop()
+            # -------------
+
+        elif self.test_2_finished:
+            self.yellow_led = not self.yellow_led
+            self.blue_led = not self.blue_led
+            return
 
     def update(self, movement):
         if self.sim_state == tests["test_0"]["name"]:
@@ -284,6 +313,7 @@ while running:
                 current_course_mask = tests["test_2"]["course_mask"]
             if e.key == pg.K_e:
                 line_follower_1.button_1 = GPIO_PIN_SET
+                line_follower_1.test_2_start = True
         if e.type == pg.KEYUP:
             if e.key == pg.K_w:
                 movement[0] = False
@@ -303,7 +333,6 @@ while running:
     # ------ ROBOT ------ #
     line_follower_1.update(movement)
     line_follower_1.render(screen)
-    line_follower_1.PID_loop()
     # ------- TEXT ------ # 
     #text_surface = font.render(f'sim state: {line_follower_1.sim_state}', True, BLACK)
     #text_rect = text_surface.get_rect(center=(66, 22))
