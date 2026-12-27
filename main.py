@@ -202,6 +202,7 @@ class LineFollower:
             
             # ------- on MCU 
             self.PID_loop()
+            
             # -------------
 
         elif self.test_2_finished:

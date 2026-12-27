@@ -1,7 +1,7 @@
 import pygame as pg
 import math 
 
-
+# basic settings
 WIDTH = 640 
 HEIGHT = 640
 CENTER = (WIDTH//2, HEIGHT//2)
