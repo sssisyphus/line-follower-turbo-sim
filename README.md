@@ -7,10 +7,10 @@ confirming PID line-following logic prior to STM32 deployment.
 pip install pygame
 python main.py
 
-## test options 
+## Test options 
 | Key | Test |
 |---|---|
-| `0` | test basic movement and move line follower to starting position |
+| `0` | Test basic movement and move line follower to starting position |
 | `1` | PID tuning verification |
 | `2` | stm32\PCB verification from setup, starting, ending |
 
