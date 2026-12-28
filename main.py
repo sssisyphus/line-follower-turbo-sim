@@ -66,6 +66,7 @@ class LineFollower:
         self.auto_movement = [0,0]
         self.test_2_start = False
         self.test_2_finished = False
+        self.off_course = False
         # --- MCU VALUES 
         # 12 adc sensors 
         # (A0-A3) select lines 
@@ -84,6 +85,7 @@ class LineFollower:
         self.CLIBRATION_AVG_SAMPLES = 8
         self.LINE_THRESHOLD = 0
         self.MIDDLE_POS = 6500
+        self.MAX_NO_LINE_COUNT = 20
         # motor speed const
         self.MOTOR_SPEED = 100
         self.MAX_PWMA_SPEED = 255
@@ -93,12 +95,13 @@ class LineFollower:
         self.sensor_values = [0,0,0,0,0,0,0,0,0,0,0,0]
         self.sum_sensor_values = [0,0,0,0,0,0,0,0,0,0,0,0]
         self.is_on_line: bool = False
+        self.not_on_line_count: int = 0 
         # PID 
-        self.KP = 0.003
-        self.KI = 0.0002
-        self.KD = 0.0008
-        self.error = 0 
-        self.last_error = 0 
+        self.KP: float = 0.003 # 0.003
+        self.KI: float = 0.0002
+        self.KD: float = 0.0008
+        self.error: int = 0 
+        self.last_error: int = 0 
         # I/O
         self.button_1 = GPIO_PIN_RESET # PC15
         self.blue_led = GPIO_PIN_RESET # PC13 - MCU working led (blinks if error)
@@ -130,9 +133,14 @@ class LineFollower:
             if self.sensor_values[i] > self.LINE_THRESHOLD:
                 active += 1
                 pos += (i + 1) * 1000
+                self.not_on_line_count = 0
         if active == 0:
+            self.not_on_line_count += 1
             return self.MIDDLE_POS
-                
+        if active >= 5 and pos/active >= 5000:
+            self.test_2_finished = True
+            return self.MIDDLE_POS
+        
         return pos/active
 
     def PID_loop(self):
@@ -153,7 +161,6 @@ class LineFollower:
         self.set_motors(pwma_val, pwmb_val)
 
     def set_motors(self, pwma_val, pwmb_val):
-        print('pwma: ',pwma_val, 'pwmb: ', pwmb_val)
         # motors will always be on
         self.auto_movement[0] = pwmb_val
         self.auto_movement[1] = pwma_val
@@ -184,14 +191,14 @@ class LineFollower:
         # -------- MCU SETUP 
         self.line_follower_init()
         # replace with simple while loop in MCU 
-        if self.button_1 == GPIO_PIN_RESET and self.test_2_start == False:
+        if self.button_1 == GPIO_PIN_RESET and self.test_2_start == False and self.off_course == False:
             if self.yellow_led == GPIO_PIN_RESET: self.yellow_led = GPIO_PIN_SET
             else: self.yellow_led = GPIO_PIN_RESET
             return
         self.yellow_led = GPIO_PIN_SET
 
         # -------- MCU RUN loop 
-        if self.test_2_start:
+        if self.test_2_start and not self.test_2_finished:
             # ------- for SIM only 
             self.angle += (self.auto_movement[1] - self.auto_movement[0]) * self.auto_rot_speed
             direction = self.test_2_speed
@@ -202,13 +209,28 @@ class LineFollower:
             
             # ------- on MCU 
             self.PID_loop()
-            
+            if self.not_on_line_count > self.MAX_NO_LINE_COUNT:
+                self.test_2_start = False
+                self.test_2_finished = False
+                self.off_course = True
+                self.stop_motors()
+                # ENDLESS WHILE LOOP 
             # -------------
-
-        elif self.test_2_finished:
+        if self.test_2_finished:
             self.yellow_led = not self.yellow_led
             self.blue_led = not self.blue_led
+            self.stop_motors()
             return
+        if self.off_course:
+            self.yellow_led = 1
+            self.blue_led = not self.blue_led 
+            self.stop_motors()
+            return 
+    def reset_values(self):
+        self.test_2_start = False
+        self.test_2_finished = False
+        self.off_course = False
+        self.not_on_line_count = 0 
 
     def update(self, movement):
         if self.sim_state == tests["test_0"]["name"]:
@@ -299,7 +321,10 @@ while running:
             if e.key == pg.K_d:
                 movement[3] = True
             if e.key == pg.K_r:
-                line_follower_1.pos = [CENTER[0], CENTER[1]]            
+                line_follower_1.pos = [CENTER[0], CENTER[1]]   
+                line_follower_1.test_2_finished = False
+                line_follower_1.test_2_start = False
+                line_follower_1.not_on_line_count = 0         
             if e.key == pg.K_0:
                 line_follower_1.sim_state = tests["test_0"]["name"]
                 current_course_image = tests["test_0"]["course_image"]
@@ -314,6 +339,10 @@ while running:
                 current_course_mask = tests["test_2"]["course_mask"]
             if e.key == pg.K_e:
                 line_follower_1.button_1 = GPIO_PIN_SET
+                line_follower_1.test_2_start = False
+                line_follower_1.test_2_finished = False
+                line_follower_1.off_course = False
+                line_follower_1.not_on_line_count = 0
                 line_follower_1.test_2_start = True
         if e.type == pg.KEYUP:
             if e.key == pg.K_w:
@@ -335,9 +364,6 @@ while running:
     line_follower_1.update(movement)
     line_follower_1.render(screen)
     # ------- TEXT ------ # 
-    #text_surface = font.render(f'sim state: {line_follower_1.sim_state}', True, BLACK)
-    #text_rect = text_surface.get_rect(center=(66, 22))
-    #screen.blit(text_surface, text_rect)
     text_1 = text_surface(f'sim state: {line_follower_1.sim_state}', 16, False, BLACK, 'arial,helvetica,sans')
     screen.blit(text_1, (10,5))
 
