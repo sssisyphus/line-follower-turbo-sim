@@ -66,7 +66,6 @@ class LineFollower:
         self.auto_movement = [0,0]
         self.test_2_start = False
         self.test_2_finished = False
-        self.off_course = False
         # --- MCU VALUES 
         # 12 adc sensors 
         # (A0-A3) select lines 
@@ -96,10 +95,11 @@ class LineFollower:
         self.sum_sensor_values = [0,0,0,0,0,0,0,0,0,0,0,0]
         self.is_on_line: bool = False
         self.not_on_line_count: int = 0 
+
         # PID 
         self.KP: float = 0.003 # 0.003
         self.KI: float = 0.0002
-        self.KD: float = 0.0008
+        self.KD: float = 0.0008 # 0.0008
         self.error: int = 0 
         self.last_error: int = 0 
         # I/O
@@ -134,6 +134,7 @@ class LineFollower:
                 active += 1
                 pos += (i + 1) * 1000
                 self.not_on_line_count = 0
+                self.is_on_line = True
         if active == 0:
             self.not_on_line_count += 1
             return self.MIDDLE_POS
@@ -191,15 +192,16 @@ class LineFollower:
         # -------- MCU SETUP 
         self.line_follower_init()
         # replace with simple while loop in MCU 
-        if self.button_1 == GPIO_PIN_RESET and self.test_2_start == False and self.off_course == False:
-            if self.yellow_led == GPIO_PIN_RESET: self.yellow_led = GPIO_PIN_SET
-            else: self.yellow_led = GPIO_PIN_RESET
+        if self.button_1 == GPIO_PIN_RESET and self.test_2_start == 0 and self.is_on_line == True:
+            self.yellow_led = not self.yellow_led
+            print("waiting to start...")
             return
         self.yellow_led = GPIO_PIN_SET
 
         # -------- MCU RUN loop 
         if self.test_2_start and not self.test_2_finished:
             # ------- for SIM only 
+            print("racing")
             self.angle += (self.auto_movement[1] - self.auto_movement[0]) * self.auto_rot_speed
             direction = self.test_2_speed
             rad = math.radians(self.angle - 90)
@@ -209,19 +211,23 @@ class LineFollower:
             
             # ------- on MCU 
             self.PID_loop()
+            if not self.is_on_line:
+                pass
             if self.not_on_line_count > self.MAX_NO_LINE_COUNT:
                 self.test_2_start = False
                 self.test_2_finished = False
-                self.off_course = True
                 self.stop_motors()
                 # ENDLESS WHILE LOOP 
+            return
             # -------------
         if self.test_2_finished:
-            self.yellow_led = not self.yellow_led
-            self.blue_led = not self.blue_led
+            print("finished race")
+            self.yellow_led = self.yellow_led
+            self.blue_led = self.blue_led
             self.stop_motors()
             return
-        if self.off_course:
+        if not self.is_on_line:
+            print("no longer on line")
             self.yellow_led = 1
             self.blue_led = not self.blue_led 
             self.stop_motors()
@@ -229,7 +235,7 @@ class LineFollower:
     def reset_values(self):
         self.test_2_start = False
         self.test_2_finished = False
-        self.off_course = False
+        self.is_on_line = False
         self.not_on_line_count = 0 
 
     def update(self, movement):
@@ -248,12 +254,14 @@ class LineFollower:
         rad_yellow_angle = math.radians(self.angle)
         end_yellow_x = self.pos[0] + math.cos(rad_yellow_angle)*12
         end_yellow_y = self.pos[1] + math.sin(rad_yellow_angle)*12
-        pg.draw.circle(surf, YELLOW, (end_yellow_x, end_yellow_y), 2)
+        if self.yellow_led:
+            pg.draw.circle(surf, YELLOW, (end_yellow_x, end_yellow_y), 2)
 
         rad_blue_angle = math.radians(self.angle + 180)
         end_blue_x = self.pos[0] + math.cos(rad_blue_angle)*12
         end_blue_y = self.pos[1] + math.sin(rad_blue_angle)*12
-        pg.draw.circle(surf, BLUE, (end_blue_x, end_blue_y), 2)
+        if self.blue_led:
+            pg.draw.circle(surf, BLUE, (end_blue_x, end_blue_y), 2)
 
         rad_wheel_1_angle = math.radians(self.angle)
         end_wheel_1_x = self.pos[0] + math.cos(rad_wheel_1_angle)*18
@@ -341,7 +349,7 @@ while running:
                 line_follower_1.button_1 = GPIO_PIN_SET
                 line_follower_1.test_2_start = False
                 line_follower_1.test_2_finished = False
-                line_follower_1.off_course = False
+                line_follower_1.is_on_line = False
                 line_follower_1.not_on_line_count = 0
                 line_follower_1.test_2_start = True
         if e.type == pg.KEYUP:
